@@ -24,6 +24,7 @@ import com.patgrady64.sincewhen.theme.ThemeApplier
 import com.patgrady64.sincewhen.theme.ThemeManager
 
 
+import java.time.ZoneId
 import java.util.*
 import kotlin.apply
 
@@ -129,7 +130,9 @@ class MainActivity : AppCompatActivity() {
 
                 saveMoments()
 
-                countdownHandler.post(countdownRunnable)
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    restartCountdown()
+                }
             }
         })
 
@@ -153,13 +156,18 @@ class MainActivity : AppCompatActivity() {
         WidgetUpdateWorker.scheduleMidnightUpdate(this)
     }
 
+    private fun restartCountdown() {
+        countdownHandler.removeCallbacks(countdownRunnable)
+        countdownHandler.post(countdownRunnable)
+    }
+
     override fun onResume() {
         super.onResume()
 
         val recyclerView = findViewById<RecyclerView>(R.id.recyclerView)
 
         ThemeApplier.apply(this)
-        adapter.notifyDataSetChanged()
+        restartCountdown()
         recyclerView.invalidate()
     }
 
@@ -237,14 +245,12 @@ class MainActivity : AppCompatActivity() {
 
         btnDate.setOnClickListener {
             val picker = MaterialDatePicker.Builder.datePicker()
-                .setSelection(baseTimestamp)
+                .setSelection(MomentDates.toPicker(baseTimestamp, ZoneId.systemDefault()))
                 .build()
 
             picker.addOnPositiveButtonClickListener { selectedTime ->
-                val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = selectedTime }
                 val localCal = Calendar.getInstance().apply {
-                    set(utcCal.get(Calendar.YEAR), utcCal.get(Calendar.MONTH), utcCal.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
-                    set(Calendar.MILLISECOND, 0)
+                    timeInMillis = MomentDates.fromPicker(selectedTime, ZoneId.systemDefault())
                 }
 
                 baseTimestamp = localCal.timeInMillis

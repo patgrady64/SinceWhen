@@ -8,11 +8,8 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.card.MaterialCardView
 import com.patgrady64.sincewhen.theme.ThemeManager
-import java.time.Instant
-import java.time.LocalDate
+import java.time.Period
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
-import java.util.*
 
 class MomentAdapter(
     private val moments: MutableList<Moment>,
@@ -50,24 +47,20 @@ class MomentAdapter(
 
         holder.txtTitle.text = moment.title
 
-        val utcZone = ZoneId.of("UTC")
-        val eventDate = Instant.ofEpochMilli(moment.timestamp)
-            .atZone(utcZone)
-            .toLocalDate()
-
-        val todayDate = LocalDate.now()
-        val daysBetween = ChronoUnit.DAYS.between(todayDate, eventDate)
+        val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
+        val daysBetween = MomentDates.daysUntil(now, moment.timestamp, zone)
 
         val (bg, durationText) = when {
             daysBetween == 0L -> {
                 theme.success to "Today"
             }
             daysBetween > 0L -> {
-                theme.warning to "Countdown: ${getCountdownString(moment.timestamp)}"
+                theme.warning to "Countdown: ${getCountdownString(moment.timestamp - now)}"
             }
             else -> {
-                theme.info to "For ${getPastRelativeString(moment.timestamp, now)}"
+                val elapsed = MomentDates.elapsed(moment.timestamp, now, zone)
+                theme.info to "For ${getPastRelativeString(elapsed, -daysBetween)}"
             }
         }
 
@@ -94,14 +87,10 @@ class MomentAdapter(
         return moments.size
     }
 
-    // Traditional mathematical calculation for past days
-    private fun getPastRelativeString(startTimestamp: Long, endTimestamp: Long): String {
-        val diff = endTimestamp - startTimestamp
-        val totalDays = diff / (1000 * 60 * 60 * 24)
-
-        val years = totalDays / 365
-        val months = (totalDays % 365) / 30
-        val days = (totalDays % 365) % 30
+    private fun getPastRelativeString(period: Period, totalDays: Long): String {
+        val years = period.years
+        val months = period.months
+        val days = period.days
 
         val parts = mutableListOf<String>()
         if (years > 0) parts.add("${years}y")
@@ -110,14 +99,12 @@ class MomentAdapter(
 
         val brokenDownTime = if (parts.isEmpty()) "0d" else parts.joinToString(" ")
 
-        return "$brokenDownTime\n($totalDays days)"
+        val unit = if (totalDays == 1L) "day" else "days"
+        return "$brokenDownTime\n($totalDays $unit)"
     }
 
     // Standard countdown string formatting
-    private fun getCountdownString(timestamp: Long): String {
-        val now = System.currentTimeMillis()
-        val diff = timestamp - now
-
+    private fun getCountdownString(diff: Long): String {
         val totalDays = diff / (1000 * 60 * 60 * 24)
         val hours = (diff / (1000 * 60 * 60)) % 24
         val minutes = (diff / (1000 * 60)) % 60
